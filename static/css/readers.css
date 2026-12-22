@@ -58,6 +58,9 @@ dialog.reader[open]{position:fixed;inset:auto;margin:0;padding:0;max-height:none
 #home .logo{width:auto;max-width:min(24vw,150px);max-height:clamp(34px,6vh,56px);object-fit:contain;border-radius:5px}
 #home img[src$=".svg"]{width:clamp(74px,10vw,148px)}
 #home .logo[alt="EPSENT" i]{height:min(76px,calc(var(--head) - 12px));max-height:none}
+@media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:4/5){
+ #home .logo[alt="EPSENT" i]{height:min(64px,calc(var(--head) - 42px))}
+}
 #banner svg{height:20px;width:20px}
 .poster{display:grid;gap:14px}
 .poster select{border:1px solid #b7d7d5;border-radius:12px;padding:11px;background:white;width:100%;font:inherit;color:inherit}
