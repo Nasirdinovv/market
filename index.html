@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#edf7f7">
+  <title>ENOC — Motor moylari</title>
+  <link rel="icon" href="/static/assets/enoc.svg">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="/static/css/readers.css">
+</head>
+<body>
+<div id="journey">
+  <header>
+    <button id="home" aria-label="Bosh sahifa"><img class="logo" src="/static/assets/enoc.svg" alt="ENOC"></button>
+    <nav aria-label="Bo‘limlar">
+      <button class="active">Mahsulot</button><button>Xususiyatlar</button><button>Himoya</button><button>Quyish</button>
+    </nav>
+    <div class="actions">
+      <button class="outline" id="catalog"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Katalog</button>
+      <button class="round" id="banner" title="Banner yuklash" aria-label="Banner yuklash"><svg viewBox="0 0 24 24"><path d="M5 6h3l1.7-2h4.6L16 6h3q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button class="round" id="full" aria-label="To‘liq ekran" title="To‘liq ekran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+    </div>
+  </header>
+  <main>
+    <canvas id="water"></canvas><canvas id="ambient"></canvas>
+    <div id="shadow"></div>
+    <div id="road" hidden aria-hidden="true"></div>
+    <canvas id="contact" aria-hidden="true"></canvas>
+    <canvas id="carView" aria-label="Avtomobilning 3D modeli"></canvas>
+    <img id="stillProduct" hidden alt="">
+    <canvas id="product" aria-label="Motor moyining 3D modeli"></canvas>
+    <canvas id="bricks" aria-hidden="true"></canvas>
+    <div id="notes"></div>
+    <canvas id="jet" hidden aria-hidden="true"></canvas>
+    <canvas id="flow"></canvas>
+    <div id="swatch" aria-hidden="true"><b></b><span></span></div>
+    <div id="epco"><img src="/static/assets/epco.png" alt="EPCO"> LLC</div>
+    <div id="panels">
+    <article id="hero">
+      <div class="overline" id="family"></div>
+      <h1><span id="name"></span><strong id="grade"></strong></h1>
+      <p id="description"></p><div id="cost" hidden></div>
+      <button id="spec" class="primary">Texnik ma’lumotlar <svg viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+    </article>
+    <aside id="facts">
+      <div><svg viewBox="0 0 32 32"><path d="M16 3C13 8 6 14 6 20a10 10 0 0 0 20 0C26 14 19 8 16 3Z"/><path d="M11 20q0 4 4 5"/></svg><section>Moy turi<b id="type"></b></section></div>
+      <div><svg viewBox="0 0 32 32"><path d="M6 10h4l3-3h9l2 4h2v4l4-3v12l-4-3v4H14l-4-4H6ZM2 12v8m0-4h4m7-13h8m-4 0v4"/></svg><section>Dvigatel<b id="motor"></b></section></div>
+      <div><svg viewBox="0 0 32 32"><path d="M16 2q5 4 12 5v8q-1 10-12 15Q5 25 4 15V7q7-1 12-5Z"/><path d="m11 16 3 3 7-7"/></svg><section>Standart<b id="standard"></b></section></div>
+    </aside>
+    <article id="properties" inert>
+      <div class="overline identity"></div><h2>Moy xususiyatlari</h2>
+      <dl id="values"></dl>
+      <a class="specSource" hidden target="_blank" rel="noopener">Manba ↗</a>
+      <button id="resetNotes" title="Kartochkalar joyini tiklash" aria-label="Kartochkalar joyini tiklash" hidden>↶</button>
+      <button class="link" id="patches">Yorliq izohlari</button>
+      <button class="link" id="pour">Quyishni ko‘rish <svg viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></button>
+    </article>
+    <article id="protection" inert>
+      <div class="overline identity"></div>
+      <h2>Dvigatel himoyasi</h2>
+      <p id="benefit"></p>
+      <div id="standards"></div>
+      <div id="thermal"></div>
+      <a class="specSource" hidden target="_blank" rel="noopener">Manba ↗</a>
+      <button class="link" id="more">Barcha ko‘rsatkichlar ↗</button>
+    </article>
+    <article id="vehicle" inert>
+      <div class="overline identity"></div><h2 class="vehiclePicker"><span id="car"></span> <span aria-hidden="true">⌄</span><select id="vehicleChoice" aria-label="3D avtomobilni tanlang"></select></h2>
+      <button type="button" id="fitStatus" aria-haspopup="dialog"></button>
+      <p id="detail"></p>
+      <div id="pourControls">
+      <div id="sceneStep"></div>
+      <div id="temperature"><button>40 °C</button><button>100 °C</button><b id="viscosity"></b></div>
+      <div class="tint"><i></i><span></span></div>
+      <small>Rang va oqim taxminiy. Moy tanlashda avtomobilingiz <a id="guide" target="_blank" rel="noopener">qo‘llanmasini</a> tekshiring.</small>
+      <button class="link" id="drive">Moy muddati →</button>
+      </div>
+      <div id="service" hidden>
+        <h3 id="reminder"></h3>
+        <p id="interval"></p><a id="serviceSource" target="_blank" rel="noopener">Moy manbasi ↗</a>
+        <button class="link" id="refill">↻ Moyni qayta almashtirish</button>
+      </div>
+    </article>
+    </div>
+    <div id="odometer" hidden><span id="meterLabel"></span><strong id="meterKm"></strong><div><i></i></div></div>
+    <div id="drag" role="slider" tabindex="0" aria-label="3D modelni aylantirish" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"></div>
+    <button id="turn" aria-label="360 daraja aylantirish"><svg viewBox="0 0 42 22"><path d="M10 5C-4 9 1 18 20 18s26-9 12-13M16 14l5 4-5 3"/></svg><span>360° ko‘rish</span></button>
+    <section id="viewer" hidden aria-label="Kanistrni 360 darajada ko‘rish">
+      <div class="viewer-title"><div class="overline">360° ko‘rish</div><h2></h2></div>
+      <button id="exitView" class="round" aria-label="Yopish"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+      <button id="sealHit" aria-label="Folgani ochish" hidden></button>
+      <button id="lidHit" aria-label="Qopqoqni burash"></button>
+      <div id="viewControls">
+        <div id="hint">Aylantirish uchun kanistrni suring</div>
+        <div class="actions">
+          <button class="round" id="spin" title="360° aylantirish" aria-label="Bir marta aylantirish"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg></button>
+          <button id="lid" class="primary">Qopqoqni ochish</button>
+          <button id="lookIn" class="outline" hidden>Ichini ko‘rish</button>
+        </div>
+      </div>
+    </section>
+    <button id="orbit" class="outline" hidden aria-label="Avtomobilni 360 daraja aylantirish"><svg viewBox="0 0 42 22"><path d="M10 5C-4 9 1 18 20 18s26-9 12-13M16 14l5 4-5 3"/></svg><span>360°</span></button>
+  </main>
+  <footer>
+    <button id="down"><span class="mouse"></span><span>Pastga aylantiring</span><svg viewBox="0 0 24 24"><path d="M12 3v17m-6-6 6 6 6-6"/></svg></button>
+    <div id="strip" aria-label="Motor moylari"></div>
+    <div class="actions"><span id="count"><b>01</b> / <span></span></span>
+      <button class="round" id="prev" aria-label="Oldingi mahsulot"><svg viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></svg></button>
+      <button class="round" id="next" aria-label="Keyingi mahsulot"><svg viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></svg></button>
+    </div>
+    <div id="track"></div>
+  </footer>
+</div>
+<dialog aria-labelledby="dialogTitle">
+  <div class="top"><h2 id="dialogTitle"></h2><span id="readerKeys">Strelkalar bilan suring. Shift va strelkalar bilan o‘lchamni o‘zgartiring.</span><button id="resetWindow" type="button" hidden>Asl holat</button><button id="close" class="round" aria-label="Yopish"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+  <div id="content" tabindex="0"></div>
+</dialog>
+<script src="/shared.js"></script>
+<script src="/static/js/catalog.js"></script>
+<script src="/static/assets/three.js"></script>
+<script src="/static/assets/model.js"></script>
+<script src="/static/assets/labels.js"></script>
+<script src="/static/js/glb.js"></script>
+<script src="/static/js/model.js"></script>
+<script src="/static/js/waves.js"></script>
+<script src="/static/js/car.js"></script>
+<script src="/static/js/liquid.js"></script>
+<script src="/static/js/flow.js"></script>
+<script src="/static/js/inspection.js"></script>
+<script src="/static/js/cards.js"></script>
+<script src="/static/js/bricks.js"></script>
+<script src="/static/js/windows.js"></script>
+<script src="/static/js/app.js"></script>
+<script src="/static/js/banner.js"></script>
+</body></html>

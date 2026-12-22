@@ -1,0 +1,15 @@
+@font-face{font-family:Manrope;src:url(../assets/manrope.woff2);font-weight:200 800}
+*{box-sizing:border-box}
+body{margin:0;font:550 16px Manrope,sans-serif;color:#122f37;background:radial-gradient(circle at 28% 18%,white,transparent 60%),#e3f1f1}
+main{display:grid;place-items:center;min-height:100dvh;padding:18px}
+form{display:grid;gap:22px;background:white;border-radius:28px;padding:clamp(22px,6vw,42px);width:min(100%,422px);border:1px solid #dceaea;box-shadow:0 22px 70px #153e4612}
+small{color:#007c78;font-size:11px;letter-spacing:.18em;font-weight:800}
+h1{margin:4px 0 0;font-size:clamp(24px,6vw,32px);letter-spacing:-.04em}
+label,a{font-size:14px;font-weight:700}
+input,button{font:inherit;display:block;width:100%;border-radius:13px;padding:13px 15px}
+input{font-size:16px;background:#f5fafa;border:1px solid #cbdede;margin-top:6px;color:inherit}
+input:focus{outline:2px solid teal}
+button{background:#007c78;color:white;cursor:pointer;border:0;font-weight:800}
+button:hover{background:#005e59}
+a{text-align:center;color:#007c78;text-decoration:none}
+p{margin:0;color:#b13739}
