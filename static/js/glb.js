@@ -14,15 +14,19 @@ const bottleFile=(()=>{
     }
     function values(id){const a=doc.accessors[id];return slice(a.bufferView,a.componentType===5125?Uint32Array:Float32Array)}
     const prim=doc.meshes[0].primitives;
-    const pos=Float32Array.from(values(prim[0].attributes.POSITION),x=>5000*x);
-    const norm=values(prim[0].attributes.NORMAL);
-    const indices=prim.map(p=>values(p.indices)),idx=new Uint32Array(indices.reduce((n,a)=>n+a.length,0));
+    // Keep only the mesh arrays after decode, not the backing GLB and images.
+    const pos=values(prim[0].attributes.POSITION).slice();
+    for(let i=0;i<pos.length;i++)pos[i]*=5000;
+    const norm=values(prim[0].attributes.NORMAL).slice();
+    const Index=pos.length/3<65536?Uint16Array:Uint32Array;
+    const indices=prim.map(p=>values(p.indices)),idx=new Index(indices.reduce((n,a)=>n+a.length,0));
     let start=0;
     for(const a of indices){idx.set(a,start);start+=a.length}
     const images=await Promise.all(doc.images.map(async i=>{
       const img=await createImageBitmap(new Blob([slice(i.bufferView)],{type:i.mimeType}));
       const out=Object.assign(document.createElement('canvas'),{width:792,height:1120});
-      out.getContext('2d').drawImage(img,0,0,792,1120);img.close();return out;
+      try{out.getContext('2d').drawImage(img,0,0,792,1120);return out}
+      finally{img.close()}
     }));
     return {pos,norm,idx,images,...doc.extras};
   }

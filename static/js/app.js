@@ -435,10 +435,23 @@ function setProduct(i){
   return loadModel(i);
 }
 let modelTask=0,reviewSent=false;
+function showPoster(i){
+  const still=$('#stillProduct');
+  $('#product').style.visibility='hidden';
+  still.src=thumbOf(items[i]);still.alt=titleOf(items[i]);still.hidden=false;invalidate();
+}
+addEventListener('enoc:gl-lost',()=>{
+  if(index<0||document.body.classList.contains('atStore'))return;
+  ++modelTask;$('#turn').disabled=true;showPoster(index);
+});
+addEventListener('enoc:gl-restored',()=>{
+  if(index>=0&&!document.body.classList.contains('atStore'))loadModel(index);
+});
 async function loadModel(i){
   const task=++modelTask,still=$('#stillProduct'),canvas=$('#product'),turn=$('#turn');
-  turn.disabled=true;canvas.style.visibility='hidden';
-  still.src=thumbOf(items[i]);still.alt=titleOf(items[i]);still.hidden=false;invalidate();
+  turn.disabled=true;
+  if(!model.ready(i))showPoster(i);
+  if(model.lost)return false;
   try{
     await model.select(i);
     if(task!==modelTask)return;
@@ -446,6 +459,7 @@ async function loadModel(i){
     turn.title='360° ko‘rish';
   }catch{
     if(task!==modelTask)return;
+    showPoster(i);
     shared.note('3D yuklanmadi. Qayta urinish uchun 360° ni bosing.');
     turn.title='3D modelni qayta yuklash';
     await still.decode().catch(()=>{});
@@ -677,7 +691,7 @@ function invalidate(){dirty=true;if(!request) request=requestAnimationFrame(fram
 let flowActive=false,lastFlow=0,lastWave=0;
 function frame(now){
   request=0;
-  if(!count||!graphics.ready||document.body.classList.contains('atStore'))return;
+  if(document.hidden||!count||!graphics.ready||document.body.classList.contains('atStore'))return;
   const dt=Math.min(83,now-prevTime);prevTime=now;
   position=mix(position,goal,reduced.matches?1:1-Math.exp(-dt/(mobile?110:192)));
   if(Math.abs(position-goal)<.00013) position=goal;
@@ -694,6 +708,10 @@ function frame(now){
   flowActive=flowing && position===goal;
   if((flowing||orbitTime||position!==goal)&&!request) request=requestAnimationFrame(frame);
 }
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){cancelAnimationFrame(request);request=0}
+  else if(graphics.ready)invalidate();
+});
 if(count)addEventListener('resize',layout);
 addEventListener('storage',e=>{if(e.key===storageKey) location.reload()});
 addEventListener('pageshow',e=>{if(!shared.online&&e.persisted && JSON.stringify(readProducts())!==JSON.stringify(items)) location.reload()});

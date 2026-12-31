@@ -75,6 +75,7 @@ body.atStore{background:#0c1015;overflow:hidden}
 .canister img{padding:3% 5%;transition:opacity .18s ease}
 .canister .ready img{opacity:0}
 .canister canvas{animation:resolveCan .18s ease}
+.canister .restored canvas{animation:none}
 @keyframes resolveCan{from{opacity:0}to{opacity:1}}
 .canShadow{position:absolute;bottom:0;height:8%;width:90%;left:5%;background:radial-gradient(ellipse,#020608f2 3%,#03080a98 42%,transparent 69%);filter:blur(3px)}
 .rackLip{bottom:0;z-index:6;height:var(--ledge);background:linear-gradient(90deg,#09101670,transparent 36%,transparent 64%,#09101670),linear-gradient(180deg,#9cb2bc,#627b86 2%,#364751 4%,#19242e 8%,#101820 9%,#202f39 12%,#111b24 17%,#0a1016 20%,#0f181f 32%,#101820 100%);box-shadow:0 -1px 1px #b9e6ee55}
@@ -298,5 +299,3 @@ body.atStore{background:#0c1015;overflow:hidden}
  #hero .heroBtns #spec{padding-inline:clamp(8px,3vw,16px);font-size:clamp(11px,3.1vw,13px);gap:6px}
  #hero .heroBtns #buySelected{min-width:112px;font-size:12px}
 }
-
-.previewBadge{font-size:12px;font-weight:600;color:#8ac5b6;border:1px solid #39534f;border-radius:9px;padding:5px 9px;white-space:nowrap}

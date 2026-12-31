@@ -76,6 +76,11 @@ window.showroom=(()=>{
   }
   // A continuous coordinate on the circular rack. Commands move the target,
   // never the rendered position. Reversing direction keeps the current velocity.
+  // Detach finished poses as a small LRU. Reattaching the actual canvas
+  // avoids a blank frame and a second WebGL -> 2D readback while scrolling.
+  const parked=new Map(),poseLimit=navigator.deviceMemory<=2?7:9;
+  const touch=matchMedia('(pointer:coarse)').matches;
+  let inView=true,preloadTimer;
   const slots=new Map(),glare=$('.rackGlare');
   let cursor=0,target=0,velocity=0,frameId=0,lastFrame=0,spacing=1,half=1,size=1;
   let timer,epoch=0,slowFrames=0,simple=false,engine=null;
@@ -83,8 +88,9 @@ window.showroom=(()=>{
   const slotIndex=k=>filtered[(k%filtered.length+filtered.length)%filtered.length];
   const damping=(dt,speed)=>1-Math.exp(-dt*speed);
 
+  const canDraw=()=>visible()&&inView&&!document.hidden;
   function stopShelf(clear=true){
-    ++epoch;clearTimeout(timer);cancelAnimationFrame(frameId);
+    ++epoch;clearTimeout(timer);clearTimeout(preloadTimer);cancelAnimationFrame(frameId);
     frameId=lastFrame=0;gesture=null;
     if(clear)engine?.retainShelf([]);
     engine?.finishShelf();
@@ -100,7 +106,20 @@ window.showroom=(()=>{
     shelves.style.setProperty('--size',size+'px');
   }
   function getSlot(i){
-    if(slots.has(i))return slots.get(i);
+    const previous=slots.get(i)||parked.get(i);
+    if(previous){
+      parked.delete(i);
+      if(!previous.canvas||previous.key===engine.assetKey(i)){
+        if(!slots.has(i)){
+          slots.set(i,previous);
+          previous.image.classList.add('restored');
+          shelves.append(previous.node);
+        }
+        return previous;
+      }
+      previous.node.remove();slots.delete(i);
+      previous.canvas.width=0;
+    }
     const p=items[i],node=element('button',null,'canister');
     node.type='button';node.dataset.can=i;node.setAttribute('aria-label',titleOf(p));
     node.innerHTML='<div class="canShadow"></div><div class="canImage"><img alt="" decoding="async" draggable="false" src="'+esc(thumbOf(p))+'"></div>';
@@ -110,7 +129,7 @@ window.showroom=(()=>{
   }
   function renderSlot(i,slot,x,pan,force=false){
     const canvas=slot.canvas;
-    if(!canvas||(!force&&(simple||Math.abs(x)>1.1||transition)))return;
+    if(!canvas||!canDraw()||engine.lost||(!force&&(simple||Math.abs(x)>1.1||transition)))return;
     const side=Math.tanh(1.8*x),yaw=-.21-.305*side+.15*side*side-.09*pan;
     const light=.14*side+.09*pan,dolly=125*Math.abs(side)+72*Math.abs(pan);
     if(!force&&Math.abs(slot.pose-yaw)<.001)return;
@@ -144,11 +163,19 @@ window.showroom=(()=>{
       image.style.transform='perspective(900px) rotateY('+angle+'rad)';
       renderSlot(i,slot,x,pan);
     }
-    for(const [i,slot] of slots)if(!seen.has(i)){slot.node.remove();slots.delete(i)}
+    for(const [i,slot] of slots)if(!seen.has(i)){
+      slot.node.remove();slots.delete(i);
+      if(slot.canvas)parked.set(i,slot);
+    }
+    while(parked.size&&parked.size+slots.size>poseLimit){
+      const [id,slot]=parked.entries().next().value;
+      parked.delete(id);
+      slot.canvas.width=0;
+    }
   }
   function tick(now){
     frameId=0;
-    if(!visible())return;
+    if(!canDraw())return;
     const elapsed=lastFrame?now-lastFrame:16.7;
     lastFrame=now;
     if(!simple&&engine&&elapsed>30&&++slowFrames>=4)simple=true;
@@ -174,12 +201,13 @@ window.showroom=(()=>{
     else if(!dragging)prepareShelf();
   }
   function wake(){
-    if(!frameId&&visible())frameId=requestAnimationFrame(tick);
+    if(!frameId&&canDraw())frameId=requestAnimationFrame(tick);
   }
   function prepareShelf(){
     clearTimeout(timer);
+    if(!canDraw())return;
     const revision=++epoch;
-    const current=()=>revision===epoch&&visible()&&!frameId&&!gesture?.dragging;
+    const current=()=>revision===epoch&&canDraw()&&!frameId&&!gesture?.dragging;
     const center=active;
     const ids=[...new Set([center,slotIndex(target+1),slotIndex(target-1)])];
     if(graphics.saveData)ids.length=1;
@@ -191,13 +219,14 @@ window.showroom=(()=>{
     async function warm(i){
       const slot=slots.get(i);
       if(!slot||!current())return;
-      if(simple&&slot.settled&&i!==center)return;
+      if(simple&&slot.settled&&engine.ready(i))return;
       try{
         if(!await engine.warmShelf(i)||!current()||slot!==slots.get(i))return;
         if(slot.canvas&&simple&&slot.settled)return;
-        const height=Math.min(simple?550:760,Math.max(330,Math.round(size*Math.min(2,devicePixelRatio*1.35))));
+        const height=Math.min(simple?(navigator.deviceMemory<=2?380:500):760,
+          Math.max(300,Math.round(size*Math.min(simple?1.65:2,devicePixelRatio*1.35))));
         const canvas=slot.canvas||Object.assign(document.createElement('canvas'),{height,width:Math.round(height*.88)});
-        slot.canvas=canvas;
+        slot.canvas=canvas;slot.key=engine.assetKey(i);
         renderSlot(i,slot,simple?0:slot.x,0,true);
         if(slot.pose==null){slot.canvas=null;return}
         slot.settled=simple;
@@ -214,10 +243,10 @@ window.showroom=(()=>{
     timer=setTimeout(async()=>{
       if(!current())return;
       if(!engine){
-        try{await graphics.bottle();engine=model;simple=engine.economical}
+        try{await graphics.bottle();engine=model;simple=touch||engine.economical}
         catch{if(current())toast('3D ochilmadi. Qadoq surati ko‘rsatilmoqda.');return}
       }
-      if(!current())return;
+      if(!current()||engine.lost)return;
       engine.retainShelf(ids);
       await warm(center);
       if(!current()||ids.length<2)return;
@@ -289,6 +318,16 @@ window.showroom=(()=>{
     }
     active=i;save('epco.choice',String(items[i].id));
     ++epoch;featureInfo();wake();
+    // Prioritise the selected GLB after a short dwell. Never start decoding
+    // all the products crossed by a fast fling. Drawing waits for the spring.
+    clearTimeout(preloadTimer);
+    if(engine&&items[i].glb&&!engine.ready(i)&&!graphics.saveData){
+      preloadTimer=setTimeout(()=>{
+        if(active!==i||!canDraw()||engine.lost)return;
+        engine.retainShelf([i]);
+        engine.warmShelf(i).catch(()=>{}); // settled path handles errors
+      },130);
+    }
   }
   function move(step){
     if(filtered.length>1)focus(slotIndex(target+step),step);
@@ -469,7 +508,20 @@ window.showroom=(()=>{
     if(!shown||cards||document.querySelector('dialog[open]')||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey)return;
     if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}
   });
-  new ResizeObserver(()=>{if(visible()){measure();project()}}).observe(rack);
+  function resume(){
+    if(!canDraw()){stopShelf();return}
+    measure();project();wake();
+  }
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(([entry])=>{
+      if(inView===entry.isIntersecting)return;
+      inView=entry.isIntersecting;
+      if(visible())resume();
+    },{root:shop}).observe(rack);
+  }
+  document.addEventListener('visibilitychange',()=>{if(visible())resume()});
+  addEventListener('enoc:gl-restored',()=>{if(canDraw())resume()});
+  new ResizeObserver(()=>{if(canDraw()){measure();project()}}).observe(rack);
   if(params.has('product')&&active!=null)enter(active,!!history.state?.inspect,true);
   else showShelf(history.state?.view==='shelf'?history.state:null,false);
   return {open,refresh,enter,products:allProducts};

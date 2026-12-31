@@ -380,24 +380,69 @@ const model = (()=>{
   add(neck, new CylinderGeometry(94, 94, 4, 64), black, -347, 707, 0);
   var makeCanvas = (w2, h2) => Object.assign(document.createElement("canvas"), { width: w2, height: h2 });
   function texture(c) {
+    if(tightMemory&&c.height>800){
+      const smaller=makeCanvas(528,747);
+      smaller.getContext('2d').drawImage(c,0,0,528,747);
+      c=smaller;
+    }
     const m = new CanvasTexture(c);
     m.anisotropy = 4;
     return m;
   }
   var lineName = (p) => p.name.startsWith(p.family) ? p.name : p.family + " " + p.name;
-  var cache = [];
-  const loadingProducts=new Map();
-  function prepare(i) {
-    if(cache[i])return Promise.resolve(cache[i]);
-    if(!loadingProducts.has(i)){
-      const work=loadTextures(i).finally(()=>loadingProducts.delete(i));
-      loadingProducts.set(i,work);
-    }
-    return loadingProducts.get(i);
+  // The GLB path contains the reconstruction digest. A price change does not
+  // invalidate it. Generated labels are scoped to the current product object.
+  const tightMemory=navigator.deviceMemory<=2;
+  const handheld=matchMedia('(pointer:coarse), (max-width:760px)').matches;
+  const MiB=1024*1024;
+  const cpuLimit=(tightMemory?34:handheld?58:96)*MiB;
+  const gpuLimit=(tightMemory?18:handheld?34:64)*MiB;
+  const decoded=new Map(),resident=new Map(),pending=new Map();
+  const assetKey=i=>items[i]?.glb&&shared.online?'/model/'+items[i].glb+'.glb':items[i];
+  const cached=i=>decoded.get(assetKey(i));
+  function touch(pool,key,v){
+    pool.delete(key);
+    pool.set(key,v);
   }
-  function releaseMaps(i){
-    const v=cache[i];
-    if(v){v.shape?.geo.dispose();v.forEach(t=>t.dispose());delete cache[i]}
+  function releaseGPU(key){
+    const maps=resident.get(key);
+    if(!maps)return;
+    resident.delete(key);
+    maps.shape?.geo.dispose();
+    for(const t of maps)t.dispose();
+  }
+  function trim(pool,limit,max,keep){
+    const cpu=pool===decoded;
+    let bytes=0;
+    for(const maps of pool.values())bytes+=cpu?maps.cpuBytes:maps.gpuBytes;
+    for(const [key,maps] of pool){
+      if(bytes<=limit&&pool.size<=max)break;
+      if(key===keep||key===boundKey)continue;
+      bytes-=cpu?maps.cpuBytes:maps.gpuBytes;
+      releaseGPU(key);
+      if(cpu)decoded.delete(key);
+    }
+  }
+  function prepare(i){
+    const key=assetKey(i),hit=decoded.get(key);
+    if(hit){
+      touch(decoded,key,hit);
+      return Promise.resolve(hit);
+    }
+    if(!pending.has(key)){
+      const work=loadTextures(i).then(maps=>{
+        const b=maps.shape;
+        const mesh=b?b.pos.byteLength+b.norm.byteLength+b.idx.byteLength+b.pos.length/3*4:0;
+        const pixels=maps.reduce((total,t)=>total+t.image.width*t.image.height*4,0);
+        maps.cpuBytes=mesh+pixels;
+        maps.gpuBytes=mesh+Math.ceil(pixels*4/3); // includes mip levels
+        decoded.set(key,maps);
+        trim(decoded,cpuLimit,handheld?8:12,key);
+        return maps;
+      }).finally(()=>pending.delete(key));
+      pending.set(key,work);
+    }
+    return pending.get(key);
   }
   async function loadTextures(i) {
     const p = items[i];
@@ -408,7 +453,8 @@ const model = (()=>{
         // A front-only GLB uses the plastic material on its unprinted back.
         if(b.views===1)maps.push(texture(makeCanvas(1,1)));
         b.geo=geometry(b.pos,b.norm,new Float32Array(b.pos.length/3).fill(1),b.idx);
-        maps.shape=b;return cache[i]=maps;
+        b.images=maps.slice(0,b.images.length).map(t=>t.image);
+        maps.shape=b;return maps;
       }catch(e){throw new Error('3D model yuklanmadi.',{cause:e})}
     }
     const im = new Image();
@@ -458,7 +504,7 @@ const model = (()=>{
       const backImg=new Image();backImg.src=p.back;
       try{await backImg.decode();g.clearRect(0,0,792,1120);g.drawImage(backImg,0,0,792,1120)}catch{}
     }
-    return cache[i] = [texture(front), texture(back)];
+    return [texture(front), texture(back)];
   }
 
   var canvas = $("#product");
@@ -479,21 +525,36 @@ const model = (()=>{
   var cpu;
   if (!renderer) cpu = software(canvas, group, camera, tex, rear, gold);
   var economical = lowPower || useCPU || navigator.deviceMemory<=3 || navigator.hardwareConcurrency<=3;
-  let selected, active, w, h;
+  let selected, active, boundKey, w, h, lost=false;
+  if(renderer){
+    // Three restores the context itself. Request fresh draws of the current
+    // view after its internal programs and buffers have been reinitialised.
+    canvas.addEventListener('webglcontextlost',event=>{
+      event.preventDefault();lost=true;
+      window.dispatchEvent(new Event('enoc:gl-lost'));
+    });
+    canvas.addEventListener('webglcontextrestored',()=>{
+      lost=false;
+      window.dispatchEvent(new Event('enoc:gl-restored'));
+    });
+  }
   async function select(i) {
-    if (i===selected && active===i) return;
+    const key=assetKey(i);
+    if(i===selected&&active===i&&boundKey===key)return;
     selected=i;
     let textures;
-    try{textures=await prepare(i)}catch(e){if(selected===i)selected=null;throw e}
-    if(i!==selected) return;
+    try{textures=cached(i)||await prepare(i)}catch(e){if(selected===i)selected=null;throw e}
+    if(i!==selected||key!==assetKey(i))return;
     bindProduct(i,textures);
-    for(const j of cache.keys()) {
-      if(cache[j] && j!==i && j!==(i+1)%items.length && j!==(i+items.length-1)%items.length){
-        releaseMaps(j);
-      }
-    }
+    trim(decoded,cpuLimit,handheld?8:12,key);
   }
   function bindProduct(i,textures){
+    boundKey=assetKey(i);
+    touch(decoded,boundKey,textures);
+    if(renderer){
+      touch(resident,boundKey,textures);
+      trim(resident,gpuLimit,handheld?4:7,boundKey);
+    }
     [tex.value,rear.value]=textures;
     multi.value=+(textures.length===6);
     [sideR,sideL,upper,lower].forEach((u,j)=>u.value=textures[j+2]||null);
@@ -506,17 +567,9 @@ const model = (()=>{
     active=i;
     gold.value=+(items[i].label===5);
   }
-  // One context for the shelf and the presentation. Decode only the current
-  // window, outside the frame loop. A late response may already be out of view.
+  // Visibility controls new work, not the lifetime of a decoded asset.
   let shelfWindow=new Set(),shelfViewport;
-  function trimShelf(i){
-    if(i!==selected&&i!==active&&!shelfWindow.has(i))releaseMaps(i);
-  }
-  function retainShelf(ids){
-    const previous=shelfWindow;
-    shelfWindow=new Set(ids);
-    previous.forEach(trimShelf);
-  }
+  function retainShelf(ids){shelfWindow=new Set(ids)}
   function finishShelf(){
     if(shelfViewport){
       const [width,height]=shelfViewport;shelfViewport=null;
@@ -524,16 +577,14 @@ const model = (()=>{
     }
   }
   async function warmShelf(i){
-    if(!renderer||!shelfWindow.has(i))return false;
+    if(!renderer||lost||!shelfWindow.has(i))return false;
     await prepare(i);
-    trimShelf(i);
-    return !!cache[i];
+    return !lost&&!!cached(i)&&shelfWindow.has(i);
   }
   function drawShelf(i,output,rotation,light,dolly){
-    if(!renderer||!cache[i]||!shelfWindow.has(i)||!document.body.classList.contains('atStore'))return false;
-    const prev=active;
+    if(!renderer||lost||!cached(i)||!shelfWindow.has(i)||!document.body.classList.contains('atStore'))return false;
     try{
-      bindProduct(i,cache[i]);
+      bindProduct(i,cached(i));
       shelfViewport??=[w,h];
       if(w!==output.width||h!==output.height||canvas.width!==w||canvas.height!==h){
         w=output.width;h=output.height;
@@ -549,8 +600,9 @@ const model = (()=>{
       return true;
     }finally{
       shelfLight.value=0;camera.position.z=4100;
-      if(prev!=null&&cache[prev])bindProduct(prev,cache[prev]);
-      else active=null;
+      // The presentation binds its own selection before drawing. Leaving
+      // the shelf bottle bound avoids switching back to a stale texture.
+      selected=null;
     }
   }
   function resize(width,height){
@@ -558,10 +610,10 @@ const model = (()=>{
     w=width; h=height;
     camera.aspect=w/h;
     camera.position.z=4100;
-    renderer?.setDrawingBufferSize(w,h,Math.min(economical?1:1.6,devicePixelRatio,Math.sqrt(1850000/w/h)));
+    renderer?.setDrawingBufferSize(w,h,Math.min(economical?1:handheld?1.45:1.6,devicePixelRatio,Math.sqrt((handheld?1050000:1850000)/w/h)));
   }
   function render(i,x,y,size,tilt,spin,roll,open,away){
-    if(active!==i) return;
+    if(active!==i||lost) return;
     const options=arguments[9]||{};
     const oilColor=parseInt(items[i].oil.slice(1),16);
     fluid.value.set((oilColor>>16)/255,((oilColor>>8)&255)/255,(oilColor&255)/255);
@@ -616,12 +668,13 @@ const model = (()=>{
   function demo(p){queue=queue.catch(()=>{}).then(()=>loadDemo(p));return queue}
   async function loadDemo(p){
     if(!document.getElementById('demo'))return;
-    cache[-1]?.shape?.geo.dispose();cache[-1]?.forEach(t=>t.dispose());
-    delete cache[-1];selected=null;items[-1]=p;await select(-1);
-    return cache[-1]?.shape?.images[0];
+    const old=assetKey(-1);
+    if(old!==undefined){releaseGPU(old);decoded.delete(old)}
+    selected=null;items[-1]=p;await select(-1);
+    return cached(-1)?.shape?.images[0];
   }
   function rearPreview(){
-    const back=cache[active]?.shape?.images[1];
+    const back=cached(active)?.shape?.images[1];
     if(!back)return null;
     const c=active===-1?makeCanvas(110,156):makeCanvas(560,792);c.getContext('2d').drawImage(back,0,0,c.width,c.height);return c.toDataURL('image/webp');
   }
@@ -637,5 +690,5 @@ const model = (()=>{
       return result;
     }finally{resize(width,height);invalidate()}
   }
-  return {select,resize,render,retainShelf,finishShelf,warmShelf,drawShelf,demo,rearPreview,packshot,economical,spout:()=>shape?.cx??-347};
+  return {select,resize,render,assetKey,ready:i=>!lost&&!!cached(i),get lost(){return lost},retainShelf,finishShelf,warmShelf,drawShelf,demo,rearPreview,packshot,economical,spout:()=>shape?.cx??-347};
 })();
