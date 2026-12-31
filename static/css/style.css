@@ -31,7 +31,7 @@ canvas,#shadow,#drag,#turn{position:absolute;pointer-events:none}
 canvas{width:100%;height:100%;inset:0}
 #water{height:112%;top:-2%}
 #shadow{background:radial-gradient(ellipse,#16434d52,transparent 68%);height:10%;transform:translate(-50%,-50%);filter:blur(7px)}
-article,aside{position:absolute;top:48%;transform:translateY(-50%);left:var(--pad);width:32vw}
+:where(#panels) article,:where(#panels) aside{position:absolute;top:48%;transform:translateY(-50%);left:var(--pad);width:32vw}
 article[inert]{opacity:0;pointer-events:none}
 .overline{font:500 clamp(13px,1.1vw,18px) Plex;letter-spacing:.16em;color:var(--green);text-transform:uppercase;display:flex;align-items:center;gap:14px}
 .overline:before{content:"";width:38px;height:2px;background:currentColor}
@@ -110,7 +110,7 @@ dialog button.item{display:flex;width:100%;text-align:left;justify-content:start
  nav,#count,#down span+span,#down svg,#facts{display:none}
  .logo{width:94px}.outline{font-size:12px;padding:0 14px}
  .actions{gap:7px}.round{width:36px}.round,.outline{height:36px}
- article{width:88vw;top:22%;text-align:center}
+ :where(#panels) article{width:88vw;top:22%;text-align:center}
  .overline{font-size:12px;justify-content:center;letter-spacing:.13em;gap:8px}
  .overline:before,.overline:after{content:"";width:20px;height:1px;background:currentColor}
  h1{font-size:min(9.8vw,5.6svh);margin:1.2svh 0}
@@ -292,8 +292,8 @@ dialog dl div:has(+div) dd{overflow-wrap:anywhere}
 @media(orientation:landscape) and (max-height:570px){
  .annotation{height:42px;width:138px;gap:5px;padding:0 5px;border-radius:8px}.annotation b{font-size:11px}.annotation small{font-size:9px}.annotation i{width:30px}.annotation em{display:none}
 }
-.vehiclePicker{position:relative;width:fit-content;max-width:100%;line-height:1.06}
-.vehiclePicker span+span{display:inline-grid;place-items:center;vertical-align:middle;font-size:.53em;width:1.45em;height:1.45em;border-radius:50%;background:#d5eeee;color:var(--green);padding-bottom:.25em}
+.vehiclePicker{display:inline-flex;align-items:center;gap:.26em;position:relative;width:fit-content;max-width:100%;line-height:1.06}
+.vehiclePicker span+span{flex-shrink:0;display:inline-grid;place-items:center;vertical-align:middle;font-size:.53em;width:1.45em;height:1.45em;border-radius:50%;background:#d5eeee;color:var(--green);padding-bottom:.25em}
 .vehiclePicker select{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer;font:16px sans-serif}
 .vehiclePicker:focus-within{outline:2px solid var(--green);outline-offset:4px}
 @media(max-width:760px){.vehiclePicker{margin-inline:auto}}
@@ -319,7 +319,7 @@ main>#cost{position:absolute;pointer-events:none;z-index:3;margin:0;width:max-co
 #thermal small,#thermal b{display:block}
 #thermal b{font-size:clamp(17px,1.65vw,27px);letter-spacing:-.035em}
 #thermal small{color:var(--muted);font-weight:600;margin-bottom:3px}
-#vehicle h2{font-size:clamp(25px,3vw,56px);overflow-wrap:anywhere;letter-spacing:-.045em}
+#vehicle h2{font-size:clamp(24px,2.7vw,54px);text-wrap:balance;overflow-wrap:anywhere;letter-spacing:-.045em}
 #vehicle .identity,#protection .identity{overflow-wrap:anywhere}
 #vehicle #detail{margin-top:1.2vh;line-height:1.4}
 #fitStatus{display:inline-flex;padding:7px 12px;border:1px solid #2b736823;border-radius:40px;color:#365f62;font-size:clamp(12px,1vw,15px);background:#f6ffffa6;font-weight:700}

@@ -202,13 +202,22 @@ const previousExamples=[["Mazda3 · 2018", "Benzin, Meksika bozori · SAE 5W-30"
 const defaultsFor=p=>originalProducts.find(x=>x.id===p.id);
 const money=(n,code)=>n.toLocaleString('en-US',{minimumFractionDigits:code==='USD'?2:0,maximumFractionDigits:code==='USD'?2:0}).replaceAll(',',' ')+(code==='USD'?' USD':' so‘m');
 function pricing(p){
-  if(p.price==null||p.price===''||!Number.isFinite(+p.price))return null;
-  const usd=p.currency==='USD',unit=usd?100:1,code=usd?'USD':'UZS';
-  const percent=Math.min(100,Math.max(0,+p.discount||0)),rate=window.ENOC_BOOT?.rate?.value;
-  const minor=BigInt(Math.round(Number(p.price)*unit));
-  const final=Number((minor*BigInt(10000-Math.round(percent*100))+5000n)/10000n)/unit;
-  const other=rate?money(usd?final*rate:final/rate,usd?'UZS':'USD'):'';
-  return {percent,old:money(Number(p.price),code),now:money(final,code),other};
+  if(p.price==null||p.price===''||!/^\d+(?:\.\d{1,2})?$/.test(String(p.price)))return null;
+  const usd=p.currency==='USD',code=usd?'USD':'UZS';
+  const scaled=(value,places)=>{
+    const [a,b='']=String(value).split('.');
+    return BigInt(a+b.padEnd(places,'0').slice(0,places));
+  };
+  const label=(minor,dollars)=>{
+    const digits=String(minor).padStart(dollars?3:1,'0');
+    return (dollars?digits.slice(0,-2):digits).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+(dollars?'.'+digits.slice(-2)+' USD':' so‘m');
+  };
+  const percent=String(p.discount||0),rate=p.amounts?.rate?.value||window.ENOC_BOOT?.rate?.value;
+  const minor=scaled(p.price,usd?2:0);
+  const final=(minor*(10000n-scaled(percent,2))+5000n)/10000n;
+  const fx=rate?scaled(rate,6):0n;
+  const other=fx?label(usd?(final*fx+50000000n)/100000000n:(final*100000000n+fx/2n)/fx,!usd):'';
+  return {percent:+percent,old:label(minor,usd),now:label(final,usd),other};
 }
 function priceOf(p){
   const v=pricing(p);
@@ -226,8 +235,15 @@ function paintPrice(el,p){
   if(v.other){const alt=document.createElement('span');alt.textContent=' · '+v.other;el.append(alt)}
 }
 const storageKey = 'enoc.products.v1';
+// Keep the shelf, thumbnails, next/previous and scan in the same company scope.
+const shopTenant=window.ENOC_BOOT?.companies?.find(c=>c.slug===new URLSearchParams(location.search).get('company'));
+function visibleProducts(data){
+  const products=data.products||originalProducts;
+  return shopTenant?products.filter(p=>p.company?.id===shopTenant.id):products;
+}
 function readProducts(){
-  if(window.ENOC_BOOT)return structuredClone(window.ENOC_BOOT.products||originalProducts);
+  if(location.pathname.endsWith('/admin.html')&&!window.ENOC_BOOT)return [];
+  if(window.ENOC_BOOT)return structuredClone(visibleProducts(window.ENOC_BOOT));
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (Array.isArray(saved) && saved.length) return saved.map(p=>{
@@ -252,45 +268,30 @@ function customThumb(p){
   return 'data:image/svg+xml,'+encodeURIComponent(svg);
 }
 
-const localNames={onixna:'Onix 1.2 atmosferali',damas:'Chevrolet Damas',matiz:'Daewoo Matiz',malibu:'Chevrolet Malibu',gentra:'Chevrolet Gentra',onix:'Chevrolet Onix',cobalt:'Chevrolet Cobalt',lacetti:'Chevrolet Lacetti',granta:'Lada Granta',vesta:'Lada Vesta'};
+const localNames={nexia:'Chevrolet Nexia 3',onixna:'Onix 1.2 atmosferali',damas:'Chevrolet Damas',matiz:'Daewoo Matiz',malibu:'Chevrolet Malibu',gentra:'Chevrolet Gentra',onix:'Chevrolet Onix',cobalt:'Chevrolet Cobalt',lacetti:'Chevrolet Lacetti',granta:'Lada Granta',vesta:'Lada Vesta'};
 function bodyFor(p){
   if(Object.hasOwn(localNames,p.body))return p.body;
   if(!p.body||p.body==='auto'){
-    for(const key in localNames)if(p.car.toLowerCase().includes(key))return key;
+    for(const key in localNames)if((p.car||'').toLowerCase().includes(key))return key;
     if(/jentra/i.test(p.car))return 'gentra';
   }
   if(['mazda','swift','golf','cx5'].includes(p.body))return p.body;
   if(/swift/i.test(p.car))return 'swift';
   if(/golf/i.test(p.car))return 'golf';
   if(/cx[ -]?5/i.test(p.car))return 'cx5';
-  return p.car?"mazda":"onix";
+  return p.vehicleGlb?'custom':'';
 }
 
 // Evaluate only requirements supplied for this exact product and engine.
 // A matching viscosity alone is never an approval.
-const showcaseCars=['matiz','damas','malibu','gentra','onix'];
+const showcaseCars=['nexia','matiz','damas','malibu','gentra','onix'];
 const carProfiles=window.ENOC_BOOT?.profiles||{};
 function serviceFor(p){
   const v=p.oilInterval;
   return v?{...v,source:v.url||null}:{end:0};
 }
 function fitFor(product,kind){
-  const rule=product.fitRules?.[kind], note=rule?.note||'';
-  const grades=value=>(String(value||'').toUpperCase().match(/\b\d{1,2}\s*W\s*[-–]?\s*\d{2}\b/g)||[]).map(s=>s.replace(/[^0-9W]/g,''));
-  const allowed=grades(rule?.grades), listed=grades(product.grade);
-  const conflict=allowed.length&&listed.length&&!listed.some(g=>allowed.includes(g));
-  if(conflict||rule?.status==='no')return {state:'blocked',label:'Mos emas · quyish to‘xtatildi',note:conflict?'Talab etilgan SAE — '+rule.grades:note||'Boshqa moy tanlang.'};
-  if(rule?.status==='yes'&&note)return {state:'confirmed',label:'Mosligi tasdiqlangan',note};
-  const f=carProfiles[kind],v=product.insight?.vehicles?.[kind];
-  if(!f||rule)return {state:'demo',label:'Namoyish · moslik aniqlanmagan',note};
-  const required=grades(f.grade);
-  const reason=['SAE '+f.grade,f.requires].join(' · ');
-  if(grades(f.excluded).some(g=>listed.includes(g)))
-    return {state:'blocked',label:'SAE mos emas · quyish to‘xtatildi',note:'Bu SAE sinfi tanlangan dvigatel qo‘llanmasida istisno qilingan.'};
-  if(required.length&&listed.length&&!listed.some(g=>required.includes(g)))
-    return {state:'blocked',label:'SAE mos emas · quyish to‘xtatildi',note:'Talab — '+reason};
-  if(v?.status==='yes'&&required.some(g=>listed.includes(g)))
-    return {state:'confirmed',label:'Yorliq talablarga mos',note:reason+(f.note?' · '+f.note:'')};
-  return {state:'demo',label:'Moslik aniqlanmadi · namoyish',note:f.note||'Tekshiring — '+reason};
-
+  const verified=product.vehicleFit?.[kind];
+  if(verified)return verified;
+  return {state:'unknown',label:'Ma’lumot yetarli emas',note:kind?'Model yili, dvigatel va moy talablari tasdiqlanmaguncha quyish o‘chiq.':''};
 }

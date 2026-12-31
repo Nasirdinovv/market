@@ -1,5 +1,4 @@
 const model = (()=>{
- const body = modelData;
   var { Group, Scene, PerspectiveCamera, BufferAttribute, BufferGeometry, ShaderMaterial, DoubleSide, FrontSide, Mesh, LatheGeometry, Vector2, Float32BufferAttribute, BoxGeometry, CylinderGeometry, CanvasTexture, WebGLRenderer, Vector3, Points } = ENOC_3D;
 
   // software.js
@@ -122,12 +121,21 @@ const model = (()=>{
   // scene.js
   var pi = Math.PI;
   var $ = (s) => document.querySelector(s);
-  var buf = Uint8Array.from(atob(body), (c) => c.charCodeAt(0)).buffer;
-  var [nv, ni] = new Uint32Array(buf, 0, 2);
-  var pos = Float32Array.from(new Int16Array(buf, 8, nv * 3), (x2) => x2 / 32);
-  var norm = Float32Array.from(new Int16Array(buf, 8 + nv * 6, nv * 3), (x2) => x2 / 32767);
-  var ao = Float32Array.from(new Uint8Array(buf, 8 + nv * 12, nv), (x2) => x2 / 255);
-  var idx = new Uint16Array(buf.slice(8 + nv * 13));
+  // Fetch the legacy container only for a product without its own GLB.
+  // Keep a single promise while several shelf slots request the same model.
+  let housing;
+  function baseMesh(){
+    return housing??=fetch('/static/assets/housing-1.bin',{cache:'force-cache'}).then(async r=>{
+      if(!r.ok)throw Error('Model ochilmadi');
+      const buf=await r.arrayBuffer();
+      const [nv,ni]=new Uint32Array(buf,0,2);
+      if(nv<1||nv>65535||ni%3||8+nv*13+ni*2!==buf.byteLength)throw Error('Modelning o‘lchami mos kelmadi');
+      const pos=Float32Array.from(new Int16Array(buf,8,nv*3),x=>x/32);
+      const norm=Float32Array.from(new Int16Array(buf,8+nv*6,nv*3),x=>x/32767);
+      const ao=Float32Array.from(new Uint8Array(buf,8+nv*12,nv),x=>x/255);
+      mainGeo=geometry(pos,norm,ao,new Uint16Array(buf.slice(8+nv*13)));
+    }).catch(e=>{housing=null;throw e});
+  }
   var group = new Group();
   var scene = new Scene();
   var camera = new PerspectiveCamera(25, 1, 100, 14e3);
@@ -143,7 +151,7 @@ const model = (()=>{
   }
   const fill={value:445},photoWidth={value:0},paint={value:new Vector3()},thickness={value:201};
   let shape=null;
-  var mainGeo = geometry(pos, norm, ao, idx);
+  let mainGeo;
   const fluid={value:new Vector3(1,.5,.05)}, motion={value:new Vector3()}, reveal={value:0};
   var tex = { value: null };
   const sideR={value:null},sideL={value:null},upper={value:null},lower={value:null},multi={value:0};
@@ -151,6 +159,7 @@ const model = (()=>{
   var gold = { value: 0 };
   var depth = { value: 0 };
   var phaseUniform = { value: 0 };
+  const shelfLight = { value: 0 };
   var vertexShader = `
  attribute float ambientOcclusion;
  varying vec3 surface;
@@ -171,7 +180,7 @@ const model = (()=>{
  uniform sampler2D sticker;
  uniform sampler2D info,sideR,sideL,upper,lower;
  uniform float multi;
- uniform float gold,kind,depth,scatter,reveal;
+ uniform float gold,kind,depth,scatter,reveal,shelfLight;
  uniform vec3 fluid, motion, paint;
  uniform float fill,photoWidth,thickness;
  // World-height liquid surface with damped lateral slosh and a bright meniscus.
@@ -219,12 +228,12 @@ const model = (()=>{
   if(scatter>0.&&grain+.5<scatter)discard;
   float facing=clamp(dot(v,n),0.,1.);
   float fres=pow(1.-facing,3.);
-  float top=dot(n,normalize(vec3(-.43,.72,.63)));
+  float top=dot(n,normalize(vec3(-.43+shelfLight,.72,.63)));
   float edge=dot(n,normalize(vec3(.86,.35,-.55)));
   float side=dot(n,normalize(vec3(-.9,.25,-.62)));
   float base=.285+.39*max(top,0.)+.084*n.y+.108*n.z+.12*max(n.x,0.);
   float strip=gauss((r.x+.62)*6.)*smoothstep(-.4,.35,r.z);
-  float key=gauss((r.x-.60)*7.)*smoothstep(-.4,.35,r.z);
+  float key=gauss((r.x-.60+shelfLight)*7.)*smoothstep(-.4,.35,r.z);
   float panel=gauss((r.y-.79)*7.)*smoothstep(-.27,.6,r.z);
   float bounce=gauss((r.y+.69)*9.)*smoothstep(-.6,.45,r.z);
   float soft=gauss((r.x+.56)*2.5)*gauss((r.y-.14)*1.35)*smoothstep(-.31,.3,r.z);
@@ -291,7 +300,7 @@ const model = (()=>{
   gl_FragColor=vec4(col,1.);
  }`;
   function material(kind) {
-    return new ShaderMaterial({ uniforms: { kind: { value: kind }, sticker: tex, info: rear, sideR,sideL,upper,lower,multi, gold, depth, fluid, motion, reveal, fill, photoWidth, paint, thickness, scatter: phaseUniform }, vertexShader, fragmentShader, side: kind === 2 || kind === 5 ? DoubleSide : FrontSide });
+    return new ShaderMaterial({ uniforms: { kind: { value: kind }, sticker: tex, info: rear, sideR,sideL,upper,lower,multi, gold, depth, fluid, motion, reveal, fill, photoWidth, paint, thickness, shelfLight, scatter: phaseUniform }, vertexShader, fragmentShader, side: kind === 2 || kind === 5 ? DoubleSide : FrontSide });
   }
   var shell = material(0);
   var plastic = material(1);
@@ -306,7 +315,8 @@ const model = (()=>{
     parent.add(o);
     return o;
   }
-  var solid = add(group, mainGeo, shell);
+  var solid=new Mesh(new BufferGeometry(),shell);
+  group.add(solid);
   var head = new Group();
   group.add(head);
   var turn = (parent, profile, m, x2, y2) => add(parent, new LatheGeometry(profile.map(([r, h2]) => new Vector2(r, h2)), 96), m, x2, y2, 0);
@@ -376,8 +386,20 @@ const model = (()=>{
   }
   var lineName = (p) => p.name.startsWith(p.family) ? p.name : p.family + " " + p.name;
   var cache = [];
-  async function prepare(i) {
-    if (cache[i]) return cache[i];
+  const loadingProducts=new Map();
+  function prepare(i) {
+    if(cache[i])return Promise.resolve(cache[i]);
+    if(!loadingProducts.has(i)){
+      const work=loadTextures(i).finally(()=>loadingProducts.delete(i));
+      loadingProducts.set(i,work);
+    }
+    return loadingProducts.get(i);
+  }
+  function releaseMaps(i){
+    const v=cache[i];
+    if(v){v.shape?.geo.dispose();v.forEach(t=>t.dispose());delete cache[i]}
+  }
+  async function loadTextures(i) {
     const p = items[i];
     if(p.glb&&shared.online){
       try{
@@ -390,11 +412,9 @@ const model = (()=>{
       }catch(e){throw new Error('3D model yuklanmadi.',{cause:e})}
     }
     const im = new Image();
-    const src=p.front || labels[p.label];
-    if(src){
-      im.src=src;
-      await im.decode()
-    }
+    const src=p.front || (Number.isInteger(p.label)&&p.label>=0&&p.label<6?'/static/assets/atlas-1-'+p.label+'.webp':'');
+    if(src)im.src=src;
+    await Promise.all([baseMesh(),src&&im.decode()]);
     const front = makeCanvas(792, 1120), c = front.getContext("2d");
     const path = new Path2D(p.label === 0 ? "M31 164 Q31 118 50 110 Q156 59 365 19 Q395 14 404 29 Q546 204 675 467 L277 693 C239 718 244 779 293 780 L729 789 L711 1084 Q711 1100 690 1100 L61 1102 Q43 1102 43 1085 L40 841 C40 801 88 815 88 778 C88 743 39 769 39 736 Z" : "M40 158 Q41 120 64 110 Q205 46 378 22 Q411 16 432 48 Q580 232 692 478 L296 710 Q262 744 298 763 L738 772 L724 1082 Q723 1097 703 1097 L89 1097 Q48 1097 48 1061 L48 852 Q48 804 104 778 Q46 772 46 727 Z");
     c.save();
@@ -404,7 +424,7 @@ const model = (()=>{
       const grad=c.createLinearGradient(0,200,550,960);
       grad.addColorStop(0,'#102932'); grad.addColorStop(.55,p.color); grad.addColorStop(1,'#102932');
       c.fillStyle=grad; c.fillRect(0,0,792,1120);
-      c.fillStyle='white'; c.font='800 74px Manrope'; c.fillText('ENOC',82,235);
+      c.fillStyle='white'; c.font='800 74px Manrope'; c.fillText(p.brand||p.company?.name||p.family,82,235,520);
       c.font='600 42px Manrope'; c.fillText(p.family.toUpperCase(),82,356,430);
       c.font='800 78px Manrope'; c.fillText(p.name,82,460,510);
       c.font='700 50px Manrope'; c.fillText((p.std[0]||''),82,546,355);
@@ -433,7 +453,7 @@ const model = (()=>{
       g.fillRect(105, y2 + 14, 598, 1);
     });
     g.textAlign = "left";
-    g.fillText("ENOC     /     " + p.family.toUpperCase() + "     •     " + p.grade, 105, 1055);
+    g.fillText((p.brand||p.company?.name||"") + "     /     " + p.family.toUpperCase() + "     •     " + p.grade, 105, 1055);
     if(p.back){
       const backImg=new Image();backImg.src=p.back;
       try{await backImg.decode();g.clearRect(0,0,792,1120);g.drawImage(backImg,0,0,792,1120)}catch{}
@@ -458,7 +478,7 @@ const model = (()=>{
 
   var cpu;
   if (!renderer) cpu = software(canvas, group, camera, tex, rear, gold);
-  var economical = lowPower || useCPU;
+  var economical = lowPower || useCPU || navigator.deviceMemory<=3 || navigator.hardwareConcurrency<=3;
   let selected, active, w, h;
   async function select(i) {
     if (i===selected && active===i) return;
@@ -466,6 +486,14 @@ const model = (()=>{
     let textures;
     try{textures=await prepare(i)}catch(e){if(selected===i)selected=null;throw e}
     if(i!==selected) return;
+    bindProduct(i,textures);
+    for(const j of cache.keys()) {
+      if(cache[j] && j!==i && j!==(i+1)%items.length && j!==(i+items.length-1)%items.length){
+        releaseMaps(j);
+      }
+    }
+  }
+  function bindProduct(i,textures){
     [tex.value,rear.value]=textures;
     multi.value=+(textures.length===6);
     [sideR,sideL,upper,lower].forEach((u,j)=>u.value=textures[j+2]||null);
@@ -477,13 +505,56 @@ const model = (()=>{
     }
     active=i;
     gold.value=+(items[i].label===5);
-    for(const j of cache.keys()) {
-      if(cache[j] && j!==i && j!==(i+1)%items.length && j!==(i+items.length-1)%items.length){
-        cache[j].shape?.geo.dispose();cache[j].forEach(t=>t.dispose()); delete cache[j];
+  }
+  // One context for the shelf and the presentation. Decode only the current
+  // window, outside the frame loop. A late response may already be out of view.
+  let shelfWindow=new Set(),shelfViewport;
+  function trimShelf(i){
+    if(i!==selected&&i!==active&&!shelfWindow.has(i))releaseMaps(i);
+  }
+  function retainShelf(ids){
+    const previous=shelfWindow;
+    shelfWindow=new Set(ids);
+    previous.forEach(trimShelf);
+  }
+  function finishShelf(){
+    if(shelfViewport){
+      const [width,height]=shelfViewport;shelfViewport=null;
+      if(width&&height)resize(width,height);
+    }
+  }
+  async function warmShelf(i){
+    if(!renderer||!shelfWindow.has(i))return false;
+    await prepare(i);
+    trimShelf(i);
+    return !!cache[i];
+  }
+  function drawShelf(i,output,rotation,light,dolly){
+    if(!renderer||!cache[i]||!shelfWindow.has(i)||!document.body.classList.contains('atStore'))return false;
+    const prev=active;
+    try{
+      bindProduct(i,cache[i]);
+      shelfViewport??=[w,h];
+      if(w!==output.width||h!==output.height||canvas.width!==w||canvas.height!==h){
+        w=output.width;h=output.height;
+        camera.aspect=w/h;
+        renderer.setDrawingBufferSize(w,h,1);
       }
+      camera.position.z=4100+dolly;
+      shelfLight.value=light;
+      render(i,w/2,h*.502,h*.921,.067,rotation,0,0,0);
+      const ctx=output.getContext('2d');
+      ctx.clearRect(0,0,output.width,output.height);
+      ctx.drawImage(canvas,0,0,output.width,output.height);
+      return true;
+    }finally{
+      shelfLight.value=0;camera.position.z=4100;
+      if(prev!=null&&cache[prev])bindProduct(prev,cache[prev]);
+      else active=null;
     }
   }
   function resize(width,height){
+    shelfViewport=null;
     w=width; h=height;
     camera.aspect=w/h;
     camera.position.z=4100;
@@ -566,5 +637,5 @@ const model = (()=>{
       return result;
     }finally{resize(width,height);invalidate()}
   }
-  return {select,resize,render,demo,rearPreview,packshot,economical,spout:()=>shape?.cx??-347};
+  return {select,resize,render,retainShelf,finishShelf,warmShelf,drawShelf,demo,rearPreview,packshot,economical,spout:()=>shape?.cx??-347};
 })();

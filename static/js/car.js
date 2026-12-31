@@ -1,7 +1,7 @@
 // Parametric presentation models. X is across the car, Y up, Z towards the nose.
 const automobile=(()=>{
   const T=ENOC_3D, canvas=document.querySelector('#carView');
-  const bodyKind=p=>bodyFor(p)==='onixna'?'onix':bodyFor(p);
+  const bodyKind=p=>{const v=bodyFor(p);return Object.hasOwn(bodies,v)?v:'onix'};
   const {sin,cos,sqrt,abs,PI,min,max,pow}=Math, TAU=2*PI;
   const add=(a,b)=>a.map((v,i)=>v+b[i]), mul=(a,k)=>a.map(v=>v*k);
   const sub=(a,b)=>add(a,mul(b,-1)), lerp=(a,b,t)=>add(a,mul(sub(b,a),t));
@@ -19,6 +19,7 @@ const automobile=(()=>{
     matiz:[1.749,.755,1.485,.272,2.34,.825,.893,-1.329],
     malibu:[2.462,.927,1.465,.343,2.829,.96,.989,-1.266],
     gentra:[2.257,.863,1.443,.304,2.60,.79,.884,-1.236],
+    nexia:[2.165,.845,1.505,.29,2.48,.78,.94,-1.195],
     onix:[2.237,.866,1.474,.312,2.60,.81,.956,-1.185],
     cobalt:[2.24,.869,1.514,.318,2.62,.84,.978,-1.233],
     lacetti:[2.257,.863,1.443,.304,2.60,.79,.884,-1.236],
@@ -756,27 +757,34 @@ const automobile=(()=>{
   }
   async function loadCar(p){
     const id=p.vehicleGlb;
-    const tag=id?[id,p.vehicleAxis,bodyKind(p)].join():null;
+    const builtIn=!id && bodyKind(p)==='nexia';
+    const tag=id?[id,p.vehicleAxis,bodyKind(p)].join():builtIn?'nexia-2021':null;
     if(!gpu){report('WebGL o‘chiq · servis modeli');return}
     if(activeFile===tag)return;
     activeFile=tag;abort?.abort();dispose(imported);imported=null;
-    if(!id){report('Servis modeli · aylantirish uchun suring');return}
+    if(!tag){report('Servis modeli · aylantirish uchun suring');return}
     report('GLB yuklanmoqda…');
     abort=new AbortController();
     try{
-      const res=await fetch('/car/'+id+'.glb',{signal:abort.signal});
+      const res=await fetch(builtIn?'/static/cars/nexia.glb':'/car/'+id+'.glb',{signal:abort.signal});
       if(!res.ok)throw Error('GLB ochilmadi');
       const asset=(await new T.GLTFLoader().parseAsync(await res.arrayBuffer(),'')).scene;
       if(activeFile!==tag){dispose(asset);return}
       const oriented=new T.Group();oriented.add(asset);
-      oriented.rotation.y=({x:-PI/2,'-x':PI/2,'-z':PI})[p.vehicleAxis]||0;
+      if(!builtIn)oriented.rotation.y=({x:-PI/2,'-x':PI/2,'-z':PI})[p.vehicleAxis]||0;
       const box=new T.Box3().setFromObject(oriented),center=box.getCenter(new T.Vector3());
       const size=box.getSize(new T.Vector3()),[L,B,H]=bodies[bodyKind(p)];
       const factor=min(2*L/size.z,2.5*B/size.x,1.24*H/size.y);
       if(!(factor>0&&isFinite(factor))){dispose(asset);throw Error('Model o‘lchami yaroqsiz')}
-      oriented.scale.setScalar(factor);oriented.position.set(-center.x,-box.min.y,-center.z).multiplyScalar(factor);
+      if(!builtIn){
+        oriented.scale.setScalar(factor);oriented.position.set(-center.x,-box.min.y,-center.z).multiplyScalar(factor);
+      }
+      const lid=asset.getObjectByName('Hood'),stopper=asset.getObjectByName('OilCap'),hole=asset.getObjectByName('OilPort');
       imported=new T.Group();imported.add(oriented);scene.add(imported);
       imported.userData.wheels=[];
+      if(lid&&stopper&&hole){
+        imported.userData.rig={lid,stopper,hole,base:stopper.position.clone()};
+      }
       oriented.traverse(node=>{
         if(/^Wheel_[LR][FR]$/.test(node.name))imported.userData.wheels.push(node);
       });
@@ -809,11 +817,20 @@ const automobile=(()=>{
     camera.fov=360/PI*Math.atan(h/scale/22);
     camera.setViewOffset(w,h,w/2-x,h/2-y,w,h);
     camera.updateMatrixWorld(true);
-    root.visible=!(imported&&external);
+    const rig=imported?.userData.rig;
+    root.visible=!(imported&&(external||rig));
     if(imported){
       imported.visible=!root.visible;
       imported.rotation.copy(root.rotation);
       imported.position.copy(root.position);
+      if(rig){
+        rig.lid.rotation.x=-1.27*open;
+        rig.stopper.position.copy(rig.base);
+        rig.stopper.position.y+=unseal*.37;
+        rig.stopper.rotation.y=unseal*8;
+        rig.stopper.scale.setScalar(1-unseal**3);
+        rig.stopper.visible=unseal<1;
+      }
       if(imported.visible)for(const wheel of imported.userData.wheels)wheel.rotation.x=travel*54;
     }
     if(gpu)gpu.render(scene,camera);else software();
@@ -838,6 +855,10 @@ const automobile=(()=>{
       spot(v.x,v.y,scale*.256,scale*.071,.92);
     }
     const point=project(seat&&unseal>=.999?add(port,[-.66,.567,0]):port);
+    if(rig){
+      const v=rig.hole.getWorldPosition(new T.Vector3()).project(camera);
+      point.x=w*(1+v.x)*.5;point.y=h*(1-v.y)*.5;
+    }
     point.r=scale*.071;return point;
   }
   return {resize,draw,prepare};

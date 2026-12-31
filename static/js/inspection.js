@@ -30,7 +30,7 @@ const inspection=(()=>{
     enabled=false;drag=null;spinStart=0;
     view.hidden=true;get('journey').classList.remove('inspect');
     document.documentElement.style.overflow='';
-    layout();get('turn').focus({preventScroll:true});invalidate();
+    layout();get('turn').focus({preventScroll:true});invalidate();window.dispatchEvent(new Event('enoc:closed'));
   }
   function update(){
     lid.textContent=open?'Qopqoqni yopish':'Qopqoqni ochish';

@@ -4,20 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#edf7f7">
-  <title>ENOC — Motor moylari</title>
-  <link rel="icon" href="/static/assets/enoc.svg">
+  <title>Motor moylari</title>
+  <link rel="icon" href="/favicon.png">
   <link rel="stylesheet" href="/static/css/style.css">
   <link rel="stylesheet" href="/static/css/readers.css">
+  <link rel="stylesheet" href="/static/css/store.css">
 </head>
-<body>
+<body class="atStore">
 <div id="journey">
   <header>
-    <button id="home" aria-label="Bosh sahifa"><img class="logo" src="/static/assets/enoc.svg" alt="ENOC"></button>
+    <button id="home" title="Javonga qaytish" aria-label="Bosh sahifa"><img class="logo" src="/static/assets/enoc.svg" alt="ENOC"></button>
     <nav aria-label="Bo‘limlar">
       <button class="active">Mahsulot</button><button>Xususiyatlar</button><button>Himoya</button><button>Quyish</button>
     </nav>
     <div class="actions">
       <button class="outline" id="catalog"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Katalog</button>
+      
       <button class="round" id="banner" title="Banner yuklash" aria-label="Banner yuklash"><svg viewBox="0 0 24 24"><path d="M5 6h3l1.7-2h4.6L16 6h3q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
       <button class="round" id="full" aria-label="To‘liq ekran" title="To‘liq ekran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
     </div>
@@ -35,13 +37,14 @@
     <canvas id="jet" hidden aria-hidden="true"></canvas>
     <canvas id="flow"></canvas>
     <div id="swatch" aria-hidden="true"><b></b><span></span></div>
-    <div id="epco"><img src="/static/assets/epco.png" alt="EPCO"> LLC</div>
+    <div id="epco"><img data-logo="/static/assets/epco.png" alt="EPCO"> LLC</div>
     <div id="panels">
     <article id="hero">
       <div class="overline" id="family"></div>
       <h1><span id="name"></span><strong id="grade"></strong></h1>
       <p id="description"></p><div id="cost" hidden></div>
-      <button id="spec" class="primary">Texnik ma’lumotlar <svg viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+      <div class="heroBtns"><button id="spec" class="primary">Texnik ma’lumotlar <svg viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+      <button class="primary" id="buySelected" hidden><i data-icon="bag"></i> Savatga</button></div>
     </article>
     <aside id="facts">
       <div><svg viewBox="0 0 32 32"><path d="M16 3C13 8 6 14 6 20a10 10 0 0 0 20 0C26 14 19 8 16 3Z"/><path d="M11 20q0 4 4 5"/></svg><section>Moy turi<b id="type"></b></section></div>
@@ -116,16 +119,73 @@
   <div class="top"><h2 id="dialogTitle"></h2><span id="readerKeys">Strelkalar bilan suring. Shift va strelkalar bilan o‘lchamni o‘zgartiring.</span><button id="resetWindow" type="button" hidden>Asl holat</button><button id="close" class="round" aria-label="Yopish"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
   <div id="content" tabindex="0"></div>
 </dialog>
+
+<section id="store" aria-label="Moylar do‘koni">
+  <div class="shopHeader">
+    <a href="/" class="wordmark" id="storeBrand" aria-label="Bosh sahifa"></a>
+    <div class="shopLinks">
+      <a href="/" class="current" aria-current="page">Katalog</a>
+      
+      
+    </div>
+    <div class="shopActions"><span class="previewBadge" title="Bu faqat katalog namoyishi. Onlayn xarid hali ulanmagan.">Namoyish</span>
+      
+      
+      
+    </div>
+  </div>
+  <div class="shopBody">
+    <div class="shopTools">
+      <div class="shopHeading"><h1 id="storeTitle">Motor moylari</h1><span id="matches" aria-live="polite"></span></div>
+      <div class="shopSearch">
+        <label><i data-icon="search"></i><input id="findOil" type="search" placeholder="Nom, brend yoki SAE" aria-label="Mahsulot qidirish"></label>
+        <button id="filtersBtn" class="shopLine"><i data-icon="filters"></i><span>Filtrlar</span><b hidden></b></button>
+      </div>
+      <div class="viewToggle" role="group" aria-label="Katalog ko‘rinishi">
+        <button aria-pressed="true" id="rackBtn" title="3D javon"><i data-icon="cube"></i><span>3D javon</span></button>
+        <button aria-pressed="false" id="listBtn" title="Kartochkalar"><i data-icon="grid"></i><span>Ro‘yxat</span></button>
+      </div>
+    </div>
+    <section id="showroom" aria-label="3D javon">
+      <div id="cabinet">
+        <div class="rackWall"><b></b><b></b><b></b><b></b></div>
+        <div class="beam"><i></i><i></i><i></i></div>
+        <div class="rackGlare"></div>
+        <div class="rackFloor"></div>
+        <div id="shelves" role="group" aria-label="Kanistrlar"></div>
+        <div class="rackLip"></div>
+        <button class="rackArrow prev" id="leftCan" aria-label="Oldingi mahsulot"><i data-icon="left"></i></button>
+        <button class="rackArrow next" id="rightCan" aria-label="Keyingi mahsulot"><i data-icon="right"></i></button>
+        <div class="rackFoot">
+          <div class="rackNumber"><b id="rackNumber"></b><span></span><output id="rackTotal"></output></div>
+          <div id="rackTicks"></div>
+          <button class="rotateLink" id="rackInspect"><i data-icon="rotate"></i>360° ko‘rish</button>
+        </div>
+      </div>
+      <div id="featured" aria-live="polite"></div>
+    </section>
+    <section id="oilGrid" hidden aria-label="Mahsulotlar"></section>
+    <div id="shopEmpty" hidden><i data-icon="search"></i><h2>Mahsulot topilmadi</h2><button class="shopMint" id="emptyReset">Filtrlarni tozalash</button></div>
+  </div>
+</section>
+<dialog id="filterDrawer" class="drawerPanel" aria-labelledby="filterName">
+  <div class="drawerHead"><h2 id="filterName">Filtrlar</h2><button class="shopIcon" data-close aria-label="Yopish"><i data-icon="close"></i></button></div>
+  <form id="filterForm">
+    <div id="filterFields"></div>
+    <div class="shopGroup"><label>Eng kam, so‘m<input name="min" type="number" min="0" placeholder="0"></label><label>Eng ko‘p, so‘m<input name="max" type="number" min="0" placeholder="Chegarasiz"></label></div>
+    <label>Mavjudlik<select name="availability"><option value="">Barchasi</option><option value="in">Omborda bor</option><option value="out">Tugagan</option><option value="unknown">Qoldiq kiritilmagan</option></select></label>
+    <label>Saralash<select name="sort"><option value="">Katalog tartibi</option><option value="low">Avval arzon</option><option value="high">Avval qimmat</option><option value="name">Nom bo‘yicha</option></select></label>
+    <div class="shopGroup drawerFoot"><button type="reset" class="shopLine">Tozalash</button><button class="shopMint">Ko‘rsatish</button></div>
+  </form>
+</dialog>
+
+
+
 <script src="/shared.js"></script>
+<script src="/static/js/market.js"></script>
 <script src="/static/js/catalog.js"></script>
-<script src="/static/assets/three.js"></script>
-<script src="/static/assets/model.js"></script>
-<script src="/static/assets/labels.js"></script>
-<script src="/static/js/glb.js"></script>
-<script src="/static/js/model.js"></script>
+<script src="/static/js/graphics.js"></script>
 <script src="/static/js/waves.js"></script>
-<script src="/static/js/car.js"></script>
-<script src="/static/js/liquid.js"></script>
 <script src="/static/js/flow.js"></script>
 <script src="/static/js/inspection.js"></script>
 <script src="/static/js/cards.js"></script>
@@ -133,4 +193,5 @@
 <script src="/static/js/windows.js"></script>
 <script src="/static/js/app.js"></script>
 <script src="/static/js/banner.js"></script>
+<script src="/static/js/showroom.js"></script>
 </body></html>

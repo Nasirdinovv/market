@@ -63,7 +63,7 @@ function rows(dl,p,full=false){
     ['Qovushqoqlik indeksi',fmt(vi)],['Chaqnash harorati',fmt(flash,' °C')],
     ['Qotish harorati',fmt(freeze,' °C')],['Moy rangi (taxminiy)',p.tint]
   ];
-  if(full) list.unshift(['Hajm',fmt(p.litres??(defaultsFor(p)?4:null),' l')],['Moy turi',p.type],['Dvigatel',p.motor],['SAE',p.grade],['Standartlar',p.std.join(' · ')]);
+  if(full) list.unshift(['Ishlab chiqarilgan joy',p.origin],['Toifa',p.category],['Qadoq',p.volume||fmt(p.litres,' L')],['1 L hisobida',p.amounts?.perL!=null?Market.uzs(p.amounts.perL)+(p.amounts.perLUsd?' · '+p.amounts.perLUsd+' USD':''):''],['Kurs',p.amounts?.rate?[p.amounts.rate.value+' UZS / USD',p.amounts.rate.date,p.amounts.rate.source].join(' · '):''],['SKU',p.sku],['Moy turi',p.type],['Dvigatel',p.motor],['SAE',p.grade],['Standartlar',p.std.join(' · ')]);
   if(full&&priceOf(p)){
     list.unshift(['Narxi',priceOf(p)]);
     if(p.discount)list.unshift(['Asl narx',pricing(p).old]);
@@ -102,7 +102,7 @@ function showPoint(info,trigger){
   readers.open('point',trigger);
 }
 const previewMeta=window.ENOC_BOOT?.preview;
-function productUrl(p){return '/?product='+encodeURIComponent(p.id)}
+function productUrl(p){return '/?product='+encodeURIComponent(p.id)+(shopTenant?'&company='+encodeURIComponent(shopTenant.slug):'')}
 let refreshResults;
 function browse(content){
   const query=element('input'),filters=element('div',null,'gradeFilters');
@@ -249,16 +249,17 @@ function selectVehicle(p,kind){
   if(!source.hidden)source.href=serviceRange.source;
   $('#vehicle').dataset.fit=compatibility.state;
   $('#vehicle').classList.toggle('topup',/1 litr|namoyish/.test(sceneCar.detail));
-  $('#car').textContent=carProfiles[kind]?.title||sceneCar.car;
+  $('#car').textContent=[carProfiles[kind]?.title||sceneCar.car,compatibility.year].filter(Boolean).join(' · ');
   $('#fitStatus').textContent=selected?compatibility.label+'  ⓘ':'Avtomobil ixtiyoriy';
   $('#fitStatus').disabled=!selected;
   $('#detail').textContent=compatibility.note||sceneCar.detail||(!selected?'Quyishni ko‘rish uchun ro‘yxatdan mashina tanlang.':'');
   $('#detail').hidden=!$('#detail').textContent;
-  $('#drive').hidden=blocked||!selected;
+  $('#drive').hidden=compatibility.state!=='confirmed'||!selected;
   $('#temperature').hidden=blocked||(!p.values[1]&&!p.values[2]);
   $('.tint').hidden=blocked||!p.tint;
   carView.setAttribute('aria-label',sceneCar.car+' — 3D model');
-  if(p.fitRules?.[kind]&&p.reference)$('#guide').href=p.reference;
+  if(compatibility.guide)$('#guide').href=compatibility.guide;
+  else if(p.fitRules?.[kind]&&p.reference)$('#guide').href=p.reference;
   else if(carProfiles[kind]?.guide)$('#guide').href=carProfiles[kind].guide;
   else if(original&&p.reference)$('#guide').href=p.reference;
   else $('#guide').removeAttribute('href');
@@ -298,7 +299,8 @@ $('#fitStatus').onclick=()=>{
     line.append(element('dt',name),element('dd',value));list.append(line);
   };
   row('Moy', [p.grade,...p.std].filter(Boolean).join(' · '));
-  row('Dvigatel talabi',p.fitRules?.[kind]?.grades||[ref?.grade,ref?.requires].filter(Boolean).join(' · '));
+  row('Model yili',compatibility.year);row('Dvigatel',compatibility.engine);
+  row('Dvigatel talabi',compatibility.requires||p.fitRules?.[kind]?.grades||[ref?.grade,ref?.requires].filter(Boolean).join(' · '));
   if(serviceRange.end)row('Moy muddati · '+oilOrigin(serviceRange),oilRange(serviceRange));
   card.append(list);
   if(compatibility.state!=='confirmed'&&compatibility.note)card.append(element('p',compatibility.note));
@@ -358,15 +360,23 @@ function fitHero(){
   }
 }
 document.fonts.addEventListener('loadingdone',fitHero);
+function purchaseState(){const buy=$('#buySelected');buy.hidden=true;buy.disabled=true;}
 function setProduct(i){
   index=i;const p=items[i];
-  const brand=p.brand||'';
+  const brand=(p.brand||'').toUpperCase();
   const home=$('#home');
+  const company=p.company?.name||brand||p.family||p.name;
+  home.setAttribute('aria-label',company+' · Javonga qaytish');
+  home.title=company+' · Javonga qaytish';
   home.replaceChildren();
-  if(p.brandLogo||brand.toUpperCase()==='ENOC'||(!brand&&p.label!=null)){
-    const logo=new Image();logo.className='logo';logo.alt=brand||'ENOC';logo.src=p.brandLogo||'/static/assets/enoc.svg';
-    logo.onerror=()=>home.replaceChildren(brand||p.family);home.append(logo);
-  }else home.textContent=brand||p.family||p.name;
+  const mark=p.company?.logo||(company.toUpperCase()===brand&&p.brandLogo)||
+    (company.toUpperCase()==='ENOC'||(!p.company&&!brand&&p.label!=null)?'/static/assets/enoc.svg':'');
+  if(mark){
+    const logo=new Image();logo.className='logo';logo.alt=company;logo.src=mark;
+    logo.onerror=()=>home.replaceChildren(company);home.append(logo);
+  }else home.textContent=company;
+  home.dataset.brand=brand.toLowerCase();
+  purchaseState(p);
   document.title=[brand,titleOf(p)].filter(Boolean).join(' — ');
   $('#family').textContent=[brand,p.family].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' ');
   $('#name').textContent=cleanName(p.name);
@@ -389,14 +399,20 @@ function setProduct(i){
     if(!a.hidden){a.href=p.specSource;a.textContent=p.tds||p.pdfIsTds?'TDS ↗':'Katalog ↗'}
   }
   $('#properties .identity').textContent=[titleOf(p),priceOf(p)].filter(Boolean).join(' · ');
-  const kind=p.car?bodyFor(p):'';
-  const cars=[...showcaseCars,'onixna','cobalt','lacetti'];
-  picker.replaceChildren(new Option(p.car?(carProfiles[kind]?.title||p.car)+' · asosiy':'Avtomobil tanlang',kind),
-    ...cars.filter(k=>k!==kind).map(k=>new Option(carProfiles[k]?.title||localNames[k],k)));
+  const chosen=p.car?bodyFor(p):'';
+  const cars=[...new Set([...showcaseCars,'onixna','cobalt','lacetti',chosen,...Object.keys(p.fitRules||{})].filter(Boolean))];
+  const confirmed=cars.filter(k=>p.vehicleFit?.[k]?.state==='confirmed');
+  const kind=confirmed.includes(chosen)?chosen:(!chosen&&confirmed.length===1?confirmed[0]:'');
+  picker.replaceChildren(new Option('Avtomobil tanlang',''),...cars.map(k=>{
+    const fit=p.vehicleFit?.[k];
+    const label=[carProfiles[k]?.title||localNames[k]||p.car,fit?.year,fit?.state==='confirmed'?'Mos':''].filter(Boolean).join(' · ');
+    return new Option(label,k,false,k===kind)
+  }));
+  picker.value=kind;
   selectVehicle(p,kind);
   $('#benefit').textContent=p.benefit||p.use;
   const thermal=$('#thermal');thermal.replaceChildren();
-  const info=[['Qotish',fmt(p.values[4],' °C')],['Chaqnash',fmt(p.values[3],' °C')],['Indeks',fmt(p.values[0])],['Hajm',fmt(p.litres??(defaultsFor(p)?4:null),' l')]];
+  const info=[['Qotish',fmt(p.values[4],' °C')],['Chaqnash',fmt(p.values[3],' °C')],['Indeks',fmt(p.values[0])],['Hajm',fmt(p.litres??(defaultsFor(p)?4:null),' L')]];
   for(const [k,v] of info)if(v&&v!=='—'&&thermal.childElementCount<3){
     const item=element('div');item.append(element('small',k),element('b',v));thermal.append(item);
   }
@@ -416,7 +432,7 @@ function setProduct(i){
   yaw=pitch=0;
   all('#temperature button').forEach((button,k)=>button.disabled=p.values[k+1]==null);
   changeTemperature(p.values[hot]!=null?hot:p.values[1]?1:2);
-  loadModel(i);
+  return loadModel(i);
 }
 let modelTask=0,reviewSent=false;
 async function loadModel(i){
@@ -434,13 +450,14 @@ async function loadModel(i){
     turn.title='3D modelni qayta yuklash';
     await still.decode().catch(()=>{});
   }
-  if(task!==modelTask)return;
+  if(task!==modelTask)return false;
   turn.disabled=false;invalidate();
   if(previewMeta&&!reviewSent){
     if(!still.hidden){shared.note('3D model ochilmadi. Nashrdan oldin 360° orqali qayta urinib ko‘ring.');return}
     reviewSent=true;
     requestAnimationFrame(()=>requestAnimationFrame(()=>shared.post('review',previewMeta).catch(e=>shared.note(e.message))));
   }
+  return still.hidden;
 }
 
 // Recenter the native scrollbar by whole turns of the selected product.
@@ -456,6 +473,7 @@ function phase(u){
   return lap+(x<roadStart?x:x<=roadEnd+extra?roadStart+(x-roadStart)/(1+stretch):x-extra);
 }
 function layout(){
+  if(!graphics.ready)return;
   if(w===stage.clientWidth&&h===stage.clientHeight)return;
   w=stage.clientWidth; h=stage.clientHeight;
   mobile=matchMedia('(max-width:760px) and (orientation:portrait),(max-aspect-ratio:4/5)').matches;
@@ -469,6 +487,7 @@ function layout(){
   invalidate();
 }
 window.addEventListener('scroll',()=>{
+  if(!graphics.ready||document.body.classList.contains('atStore'))return;
   let y=scrollY;
   if(y<cycle*1.5 || y>cycle*6.5){
     const offset=y<base?cycle*4:-cycle*4;
@@ -476,11 +495,13 @@ window.addEventListener('scroll',()=>{
   }
   if((inspecting||orbitTime)&&Math.abs(phase((y-base)/distance)-goal)>.0005)resetOrbit();
   goal=phase((y-base)/distance);
+  if(goal>=.925&&window.showroom&&!inspection.active()){window.showroom.open(index);return}
   invalidate();
 },{passive:true});
 function jump(value,immediate=false){
   if(!count)return;
   resetOrbit();
+  if(value>=.925&&window.showroom){window.showroom.open(index);return}
   if(immediate)position=value;
   goal=value;scrollTo(0,base+distance*units(value));invalidate();
 }
@@ -489,9 +510,9 @@ function choose(i){
   const id=wrap(i);
   if(!previewMeta)try{
     localStorage.setItem('enoc.selection',items[id].id);
-    if(shared.online)history.replaceState(null,'',productUrl(items[id]));
+    if(shared.online)history.replaceState(history.state,'',productUrl(items[id]));
   }catch{}
-  setProduct(id);jump(0,true);
+  const ready=setProduct(id);jump(0,true);return ready;
 }
 function nextScene(){
   const n=Math.floor(position+.075), t=position-n;
@@ -511,6 +532,7 @@ $('#drive').onclick=()=>jump(Math.floor(position+.075)+.81);
 $('#refill').onclick=()=>jump(Math.floor(position+.075)+.546);
 all('nav button').forEach((b,i)=>b.onclick=()=>jump(Math.floor(position+.075)+stops[i]));
 addEventListener('keydown',e=>{
+  if(!graphics.ready||document.body.classList.contains('atStore'))return;
   if(inspection.active()){
     if(e.key==='Escape')inspection.close();
     return;
@@ -568,7 +590,7 @@ function draw(now){
   $('#epco').style.opacity=$('#facts').style.opacity;
   $('#track').style.width=clamp(t/.925)*100+'%';
   const open=range(.305,.432),away=range(.435,.529);
-  const blocked=compatibility.state==='blocked',canPour=selected&&!blocked;
+  const blocked=compatibility.state==='blocked',canPour=selected&&compatibility.state==='confirmed';
   const approach=range(.46,.547), hood=canPour?range(.553,.638)*(1-range(.749,.79)):0;
   const unseal=canPour?range(.602,.656)*(1-range(.747,.768)):0;
   const tilt=canPour?range(.596,.677)*(1-range(.739,.781)):0, departure=range(.884,.925);
@@ -594,7 +616,7 @@ function draw(now){
     tilt:view?.245+orbitPitch:.115+(van?.233:.315)*hood,open:view?0:hood,unseal:view?0:unseal,travel,external:view||hood<.12
   }):null;
   $('#contact').style.opacity=carView.style.opacity;
-  const message=view?'Avtomobilni aylantiring':!selected?'':blocked?'Boshqa moy yoki mashina tanlang':t>.737?'Quyish yakunlandi':tilt>.975?'Moy quyilmoqda':hood<.08?'Pastga aylantiring':van?'O‘rindiq ostidagi dvigatel':hood<.985?'Kapot ochilmoqda':'Moy quyish og‘zi';
+  const message=view?'Avtomobilni aylantiring':!selected?'':blocked?'Boshqa moy yoki mashina tanlang':!canPour?'Moslik tasdiqlanmagan':t>.737?'Quyish yakunlandi':tilt>.975?'Moy quyilmoqda':hood<.08?'Pastga aylantiring':van?'O‘rindiq ostidagi dvigatel':hood<.985?'Kapot ochilmoqda':'Moy quyish og‘zi';
   updateText($('#sceneStep'),message);
   carView.classList.toggle('warning',blocked&&t>.62&&t<.765);
 
@@ -654,8 +676,8 @@ function draw(now){
 function invalidate(){dirty=true;if(!request) request=requestAnimationFrame(frame)}
 let flowActive=false,lastFlow=0,lastWave=0;
 function frame(now){
-  if(!count)return;
   request=0;
+  if(!count||!graphics.ready||document.body.classList.contains('atStore'))return;
   const dt=Math.min(83,now-prevTime);prevTime=now;
   position=mix(position,goal,reduced.matches?1:1-Math.exp(-dt/(mobile?110:192)));
   if(Math.abs(position-goal)<.00013) position=goal;
@@ -676,11 +698,13 @@ if(count)addEventListener('resize',layout);
 addEventListener('storage',e=>{if(e.key===storageKey) location.reload()});
 addEventListener('pageshow',e=>{if(!shared.online&&e.persisted && JSON.stringify(readProducts())!==JSON.stringify(items)) location.reload()});
 shared.follow(async data=>{
-  const next=data.products||originalProducts;
-  const noPrice=arr=>JSON.stringify(arr.map(({price,currency,discount,original,...p})=>p));
+  const next=visibleProducts(data);
+  if(shopTenant&&!data.companies?.some(c=>c.id===shopTenant.id&&c.slug===shopTenant.slug)){location.reload();return}
+  const noPrice=arr=>JSON.stringify(arr.map(({price,currency,discount,original,amounts,availability,available,...p})=>p));
   if(noPrice(items)!==noPrice(next)){location.reload();return}
-  next.forEach((p,i)=>Object.assign(items[i],p));
+  next.forEach((p,i)=>Object.assign(items[i],p));window.showroom?.refresh();
   if(index<0)return;
+  purchaseState(items[index]);
   const cost=priceOf(items[index]);
   $('#properties .identity').textContent=[titleOf(items[index]),cost].filter(Boolean).join(' · ');
   placePrice(items[index]);
@@ -691,8 +715,5 @@ shared.follow(async data=>{
     else if($('#catalogSearch'))refreshResults();
   }
 },()=>invalidate());
-if(count)layout();
-else{
-  const empty=element('div','Hozircha katalogda mahsulot yo‘q.','emptyCatalog');
-  $('#journey').replaceChildren(empty);
-}
+if(!count)$('#journey').hidden=true;
+else if(previewMeta)graphics.present().then(layout).catch(()=>shared.note('3D ochilmadi. Internetni tekshirib, sahifani yangilang.'));
